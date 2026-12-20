@@ -1,5 +1,10 @@
 # Changes
 
+## 0.2.5 (2026-12-20)
+
+- Maintenance: the test workflow uses `shivammathur/setup-php` 2.41.0 (Dependabot update, still pinned
+  to an exact commit). No change to the plugin itself: nothing changes on your site.
+
 ## 0.2.4 (2026-11-27)
 
 - **Licence:** GNU GPL version 3 or later, the same as Moodle and as every source file already
