@@ -1,5 +1,17 @@
 # Changes
 
+## 0.2.6 (2026-12-26)
+
+From a third full audit (see docs/AUDIT.md, "Third pass"). It found no vulnerability and one
+cosmetic bug.
+
+- **Fix:** the download file name for an activity with a very long name could end in an underscore
+  before the extension (`..._name_.png`). It is now trimmed.
+- **Tests:** 19 new PHPUnit tests (174 in all) for paths that had none: data too long for a QR
+  code, a site logo that is not really an image, hostile activity names, the limits of the date
+  picker in six time zones, each reason for refusing a QR code, and the log event's details.
+  Line coverage of the plugin's PHP code is 94.5%.
+
 ## 0.2.5 (2026-12-20)
 
 - Maintenance: the test workflow uses `shivammathur/setup-php` 2.41.0 (Dependabot update, still pinned

@@ -358,6 +358,17 @@ npx grunt amd --root=local/resourceqr
 
 ### What was actually run
 
+Third pass (0.2.6, see [docs/AUDIT.md](docs/AUDIT.md), "Third pass"), on a fresh Moodle 4.5.17+ site:
+
+| Check | Result |
+|---|---|
+| PHPUnit, Moodle 4.5.17+, PHP 8.3.6, PostgreSQL 16, GD and Imagick, zbarimg | 174 tests, 910 assertions, all pass |
+| Line coverage of the plugin's PHP code (pcov) | 94.5% (734 of 777 lines); the rest is the code that sends the image over HTTP, and branches that only run without GD or under PHP's JIT |
+| 43 hostile requests (junk, SQL and script input, other courses, direct file access) to every page, as an editing teacher, a student and logged out | Nothing reflected, nothing leaked, no PHP message in the server log |
+| JavaScript features in Chromium (21 checks): dialogue, an activity name containing `<script>`, copy link, PNG and SVG downloads, expiry date, print tab, Escape | All pass; both downloaded codes decode to the link shown |
+| Behat, the 19 scenarios that need no JavaScript | All pass, 219 steps |
+| phpcs `moodle-extra`, `php -l` on every file | Clean |
+
 Second pass (0.2.3, see [docs/AUDIT.md](docs/AUDIT.md), "Second pass"), on a real Moodle 4.5 site:
 
 | Check | Result |

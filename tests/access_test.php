@@ -264,6 +264,57 @@ final class access_test extends \advanced_testcase {
     }
 
     /**
+     * require_generate() names the reason: plugin off, type off, no capability.
+     */
+    public function test_require_generate_errors(): void {
+        $gen = $this->getDataGenerator();
+        $page = $gen->create_module('page', ['course' => $this->course->id]);
+        $expecterror = function (string $errorcode) use ($page): void {
+            try {
+                access::require_generate($this->cm($page->cmid));
+                $this->fail("Expected '{$errorcode}'.");
+            } catch (\moodle_exception $e) {
+                $this->assertSame($errorcode, $e->errorcode);
+            }
+        };
+
+        $this->setUser($this->users['editingteacher']);
+        access::require_generate($this->cm($page->cmid));
+
+        set_config('enabled', 0, 'local_resourceqr');
+        $expecterror('error:disabled');
+        set_config('enabled', 1, 'local_resourceqr');
+
+        set_config('allmodules', 0, 'local_resourceqr');
+        set_config('enabledmodules', 'quiz', 'local_resourceqr');
+        $expecterror('error:moduletypedisabled');
+        set_config('allmodules', 1, 'local_resourceqr');
+
+        $this->setUser($this->users['student']);
+        $expecterror('nopermissions');
+    }
+
+    /**
+     * An activity that is being deleted cannot have a QR code.
+     */
+    public function test_activity_being_deleted(): void {
+        global $DB;
+        $page = $this->getDataGenerator()->create_module('page', ['course' => $this->course->id]);
+        $this->setUser($this->users['editingteacher']);
+        $this->assertTrue(access::can_generate($this->cm($page->cmid)));
+
+        $DB->set_field('course_modules', 'deletioninprogress', 1, ['id' => $page->cmid]);
+        rebuild_course_cache($this->course->id, true);
+        $this->assertFalse(access::can_generate($this->cm($page->cmid)));
+        try {
+            access::require_generate($this->cm($page->cmid));
+            $this->fail('Expected an exception.');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('error:cannotgenerate', $e->errorcode);
+        }
+    }
+
+    /**
      * Modules for URL resolution.
      *
      * @return array

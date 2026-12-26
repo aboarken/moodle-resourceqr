@@ -362,3 +362,64 @@ The repository's `LICENSE` file was the text of the **GNU GPL version 2**, while
 says **GPL v3 or later** (Moodle's licence). The owner chose **GPL v3 or later**: `LICENSE` now has
 the GPL version 3 text (the same file as Moodle's `COPYING.txt`), and the README has a *Licence*
 section. The file headers and `@license` tags were already correct and are unchanged.
+
+## 12. Third pass (0.2.6)
+
+A third full audit, done on 0.2.5 (commit `faaae59`) in a fresh environment: Moodle 4.5.17+,
+PHP 8.3.6, PostgreSQL 16, GD and Imagick. The first two passes reviewed the code and checked
+behaviour by hand; this one measured what the tests reach and attacked the pages with hostile
+input. It found **no vulnerability and no functional bug**, and one cosmetic bug.
+
+### What was done
+
+| Check | How | Result |
+|---|---|---|
+| Whole test suite, from scratch | PHPUnit on a new site | 155 tests pass before the changes, 174 after |
+| Line coverage | pcov over `classes/` and `lib.php`, with the tests' `@covers` limits removed so that indirectly run lines count | 92.7% before, **94.5%** after (734 of 777 lines) |
+| Error paths | A script driving the classes directly: data from 100 to 8000 characters at levels L and H, hostile and very long activity names, 16 date strings, expiry boundaries, junk signatures | Every case ends in a valid result or a clean `moodle_exception`; no warning, no broken image |
+| Hostile HTTP input | 43 requests to `qr.php`, `view.php`, `print.php`, `course.php`, `go.php`, `resetlinks.php` and to the plugin's PHP files directly, as an editing teacher, a student and logged out: SQL fragments, `<script>`, arrays, negative and huge numbers, another course's activity, a signature issued for another activity, a later date with the same signature | Nothing reflected, no data shown to the wrong user, no PHP message in the server log; files requested directly output nothing |
+| JavaScript features | Chromium (Playwright), 21 checks, with an activity named `Lab <b>safety</b> & "rules" 'x' <script>alert(1)</script>` | All pass: the script does not run, the title shows text, copy link works, PNG and SVG download with safe names, choosing a date reloads the panel with a signed link, the print tab has no `window.opener`, Escape closes. Both downloaded PNGs decode (zbarimg) to exactly the link shown |
+| Signed link, end to end | The dated link from the browser test opened logged out, then after logging in as a student | Login page, then the activity |
+| Behat without JavaScript | BrowserKit, 19 scenarios | All pass, 219 steps |
+| Dependencies | Tags of the three pinned actions; Moodle branches | All three actions are on their latest release; Moodle 5.3 is still the newest branch |
+| Style and syntax | phpcs `moodle-extra`, `php -l` | Clean |
+
+### Finding
+
+| # | Severity | Finding | Fix |
+|---|---|---|---|
+| BUG-3 | Low (cosmetic) | `filename::from_name()` trimmed separators before cutting the name to 80 characters, so a long activity name could give `qrcode-..._name_.png`. Not a security issue: the name was already limited to letters, digits, `.`, `-` and `_`. | Trim again after cutting. A new test fails without the fix. |
+
+### Tests added (19)
+
+- File names: ten hostile or awkward names (path traversal, header injection, markup, control
+  characters, very long, non-Latin) always give a safe name.
+- QR capacity: data that fits at levels L and H, and data that does not, which must raise
+  `error:generation` and never return an image.
+- A site logo that is not really an image is skipped by GD and by Imagick, and the code still
+  scans.
+- The date picker's earliest, default and latest dates are accepted in six time zones (UTC,
+  Riyadh, Auckland, Honolulu, London, Kolkata) and end at 23:59:59 local time; a later date is
+  refused.
+- `require_generate()` reports each reason (plugin off, type off, no capability); an activity
+  being deleted cannot have a code.
+- The event's name, link, mappings, and both validation errors.
+- The activity type setting's default, and input that is not a list.
+
+### Not covered by automated tests, and why
+
+- `image::send()` (20 lines): it sends HTTP headers, which PHPUnit cannot do. It was exercised over
+  HTTP and in the browser, and by the Behat image scenario in CI.
+- The branches for a server with neither GD nor Imagick, and for PHP's JIT: they cannot run on a
+  machine that has GD and no JIT. The Imagick drawing code itself is tested.
+- JavaScript Behat scenarios and Moodle 5.x: not runnable locally (no Selenium; 5.3 needs
+  PostgreSQL 17). They run in CI on every pull request.
+
+### Observations, no change made
+
+- Data longer than a QR code can hold (2953 bytes at level L, 1273 at level H, which the logo
+  option forces) gives "The QR code could not be generated". Moodle activity links are about 60
+  characters, so this cannot happen in practice.
+- The date picker's latest date is 10 × 365 days ahead, two or three days short of ten calendar
+  years; validation accepts exactly what the picker offers.
+

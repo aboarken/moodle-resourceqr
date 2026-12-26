@@ -180,6 +180,43 @@ final class expiry_test extends \advanced_testcase {
     }
 
     /**
+     * Time zones for the date picker test.
+     *
+     * @return array
+     */
+    public static function timezone_provider(): array {
+        return [['UTC'], ['Asia/Riyadh'], ['Pacific/Auckland'], ['Pacific/Honolulu'], ['Europe/London'], ['Asia/Kolkata']];
+    }
+
+    /**
+     * The earliest and latest dates the date picker offers are always accepted, in any time zone,
+     * and the day after the latest is refused.
+     *
+     * @dataProvider timezone_provider
+     * @param string $timezone
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('timezone_provider')]
+    public function test_date_picker_limits_are_accepted(string $timezone): void {
+        global $PAGE;
+        $this->setTimezone($timezone, $timezone);
+        $data = (new \local_resourceqr\output\qrcode_panel($this->cm()))->export_for_template($PAGE->get_renderer('core'));
+
+        foreach (['minexpirydate', 'defaultexpirydate', 'maxexpirydate'] as $key) {
+            $expires = expiry::date_to_timestamp($data[$key]);
+            $this->assertGreaterThan(time(), $expires, $key);
+            $this->assertSame($data[$key], expiry::timestamp_to_date($expires), $key);
+            $this->assertSame('23:59:59', userdate($expires, '%H:%M:%S'), $key);
+            $this->assertTrue(expiry::verify((int) $this->page->cmid, $expires, expiry::sign((int) $this->page->cmid, $expires)));
+        }
+        $this->assertSame(expiry::timestamp_to_date(time()), $data['minexpirydate']);
+
+        // Well past the latest date: refused.
+        $toolate = expiry::timestamp_to_date(time() + (expiry::MAX_YEARS * YEARSECS) + 4 * DAYSECS);
+        $this->expectException(\moodle_exception::class);
+        expiry::date_to_timestamp($toolate);
+    }
+
+    /**
      * Cancelling all expiring QR codes: old links stop working, new ones work, lifetime links are unchanged.
      */
     public function test_reset_secret(): void {

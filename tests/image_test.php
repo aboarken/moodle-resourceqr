@@ -163,6 +163,55 @@ final class image_test extends \advanced_testcase {
     }
 
     /**
+     * The event's name, link and mappings.
+     */
+    public function test_event_details(): void {
+        $sink = $this->redirectEvents();
+        image::create($this->cm(), 'svg', true);
+        $events = $sink->get_events();
+        $sink->close();
+        $event = reset($events);
+
+        $this->assertSame(get_string('eventqrcodegenerated', 'local_resourceqr'), $event::get_name());
+        $this->assertSame(
+            (new \moodle_url('/local/resourceqr/print.php', ['cmid' => $this->page->cmid]))->out(false),
+            $event->get_url()->out(false)
+        );
+        $this->assertSame(['db' => 'course_modules', 'restore' => 'course_module'], $event::get_objectid_mapping());
+        $this->assertFalse($event::get_other_mapping());
+        $this->assertSame('r', $event->crud);
+        $this->assertSame('course_modules', $event->objecttable);
+        $this->assertStringContainsString("downloaded a QR code in SVG format", $event->get_description());
+        $this->assertStringNotContainsString('valid until', $event->get_description());
+    }
+
+    /**
+     * The event must be in a module context.
+     */
+    public function test_event_requires_module_context(): void {
+        $this->expectException(\coding_exception::class);
+        $this->expectExceptionMessage('Context level must be CONTEXT_MODULE.');
+        event\qrcode_generated::create([
+            'context' => \context_course::instance($this->course->id),
+            'objectid' => $this->page->cmid,
+            'other' => ['format' => 'svg', 'download' => false],
+        ]);
+    }
+
+    /**
+     * The event must say whether it was a download.
+     */
+    public function test_event_requires_download_flag(): void {
+        $this->expectException(\coding_exception::class);
+        $this->expectExceptionMessage("The 'download' value must be set in other.");
+        event\qrcode_generated::create([
+            'context' => \context_module::instance($this->page->cmid),
+            'objectid' => $this->page->cmid,
+            'other' => ['format' => 'svg'],
+        ]);
+    }
+
+    /**
      * The event validates its data.
      */
     public function test_event_validation(): void {

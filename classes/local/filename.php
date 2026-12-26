@@ -57,7 +57,8 @@ class filename {
         // Keep letters (any script), digits, dot, dash and underscore; collapse the rest.
         $name = preg_replace('/[^\p{L}\p{N}._-]+/u', '_', $name);
         $name = trim(preg_replace('/_+/', '_', $name), '._-');
-        $name = \core_text::substr($name, 0, 80);
+        // Trim again after cutting, so a long name cannot end in a separator ("..._name_.png").
+        $name = trim(\core_text::substr($name, 0, 80), '._-');
         if ($name === '') {
             return 'qrcode.' . $format;
         }
