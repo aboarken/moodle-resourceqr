@@ -461,4 +461,80 @@ final class qr_generator_test extends \advanced_testcase {
         $image->setImageFormat('png');
         $this->assertSame(self::URL, $this->decode_png($image->getImageBlob()));
     }
+
+    /**
+     * Data lengths around the capacity of a QR code.
+     *
+     * @return array
+     */
+    public static function capacity_provider(): array {
+        // A QR code holds at most 2953 bytes at level L and 1273 at level H.
+        return [
+            'L, long but fits' => ['L', 2400, true],
+            'L, too long' => ['L', 3000, false],
+            'H, long but fits' => ['H', 1250, true],
+            'H, too long' => ['H', 1300, false],
+            'L, far too long' => ['L', 20000, false],
+        ];
+    }
+
+    /**
+     * Data that does not fit in a QR code gives a clean error, never a broken image.
+     *
+     * @dataProvider capacity_provider
+     * @param string $level
+     * @param int $length
+     * @param bool $fits
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('capacity_provider')]
+    public function test_capacity(string $level, int $length, bool $fits): void {
+        $data = str_pad('https://moodle.example.org/mod/page/view.php?id=1&x=', $length, 'a');
+        $generator = new qr_generator($data, $level, 600);
+        if ($fits) {
+            $n = count($generator->get_matrix());
+            $this->assertGreaterThanOrEqual(21, $n);
+            $this->assertLessThanOrEqual(177, $n);
+            new \SimpleXMLElement($generator->svg());
+            return;
+        }
+        try {
+            $generator->svg();
+            $this->fail('Expected an exception.');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('error:generation', $e->errorcode);
+        }
+    }
+
+    /**
+     * A site logo that is not really an image is skipped: the code is still made and still scans.
+     */
+    public function test_corrupt_logo_is_skipped(): void {
+        if (!function_exists('imagecreatetruecolor')) {
+            $this->markTestSkipped('GD is not available.');
+        }
+        $this->resetAfterTest();
+        get_file_storage()->create_file_from_string([
+            'contextid' => \context_system::instance()->id,
+            'component' => 'core_admin',
+            'filearea' => 'logocompact',
+            'itemid' => 0,
+            'filepath' => '/',
+            'filename' => 'logo.png',
+        ], 'this is not a PNG file');
+        set_config('logocompact', '/logo.png', 'core_admin');
+        $file = qr_generator::get_site_logo();
+        $this->assertNotNull($file);
+
+        $generator = new qr_generator(self::URL, 'M', 600, $file);
+        $this->assertSame('H', $generator->get_level());
+        $png = $generator->png();
+        $this->assertSame('image/png', getimagesizefromstring($png)['mime']);
+        $this->assertSame(self::URL, $this->decode_png($png));
+
+        if (class_exists(\Imagick::class) && \Imagick::queryFormats('PNG')) {
+            $png = $this->png_imagick($generator);
+            $this->assertDebuggingCalled(null, DEBUG_DEVELOPER);
+            $this->assertSame(self::URL, $this->decode_png($png));
+        }
+    }
 }

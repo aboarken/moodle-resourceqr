@@ -137,4 +137,54 @@ final class settings_test extends \advanced_testcase {
         $this->assertSame('qrcode.svg', filename::from_name('???', 'svg'));
         $this->assertSame('qrcode-اختبار_الوحدة.png', filename::from_name('اختبار الوحدة', 'png'));
     }
+
+    /**
+     * Hostile or awkward activity names always give a safe file name.
+     */
+    public function test_filenames_are_safe(): void {
+        $names = [
+            '',
+            '   ',
+            '../../etc/passwd',
+            "a\r\nSet-Cookie: x=1",
+            '<script>alert(1)</script>',
+            '.htaccess',
+            "tab\tname\0null",
+            '"quoted"; filename=evil.exe',
+            str_repeat('long name ', 40),
+            str_repeat('日本語', 60),
+        ];
+        foreach ($names as $name) {
+            $filename = filename::from_name($name, 'png');
+            // Only letters, digits, dot, dash and underscore; starts with "qrcode"; one extension.
+            $this->assertMatchesRegularExpression('/^qrcode(-[\p{L}\p{N}._-]+)?\.png$/u', $filename, $name);
+            $this->assertStringNotContainsString('..', $filename);
+            $this->assertLessThanOrEqual(80 + strlen('qrcode-.png'), \core_text::strlen($filename));
+            // The part taken from the name never starts or ends with a separator.
+            $base = substr($filename, strlen('qrcode'), -strlen('.png'));
+            if ($base !== '') {
+                $this->assertDoesNotMatchRegularExpression('/^-[._-]|[._-]$/', $base, $filename);
+            }
+        }
+        // A long name is cut to 80 characters without a trailing separator.
+        $this->assertSame(
+            'qrcode-' . rtrim(substr(str_repeat('long_name_', 40), 0, 80), '_') . '.png',
+            filename::from_name(str_repeat('long name ', 40), 'png')
+        );
+    }
+
+    /**
+     * The activity type setting defaults to every supported type and ignores input that is not a list.
+     */
+    public function test_modules_setting_default(): void {
+        $this->resetAfterTest();
+        $setting = new setting_modules('local_resourceqr/enabledmodules', 'Modules', '');
+        $default = $setting->get_defaultsetting();
+        $this->assertContains('page', $default);
+        $this->assertContains('quiz', $default);
+        $this->assertNotContains('label', $default);
+        set_config('enabledmodules', 'page', 'local_resourceqr');
+        $this->assertSame('', $setting->write_setting('quiz'));
+        $this->assertSame('page', get_config('local_resourceqr', 'enabledmodules'));
+    }
 }
